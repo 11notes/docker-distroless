@@ -24,13 +24,32 @@ var (
 	reqs = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "minio_trace_requests_total",
 		Help: "S3 requests seen in MinIO trace",
-	}, []string{"client", "api", "status"})
+	}, []string{"client", "api", "status", "bucket"})
+
+	rxBytes = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "minio_trace_rx_bytes_total",
+		Help: "Request bytes received by MinIO (client uploads)",
+	}, []string{"client", "bucket"})
+
+	txBytes = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "minio_trace_tx_bytes_total",
+		Help: "Response bytes sent by MinIO (client downloads)",
+	}, []string{"client", "bucket"})
+
+	duration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: "minio_trace_duration_seconds",
+		Help: "S3 call duration by API",
+		Buckets: prometheus.ExponentialBuckets(0.001, 4, 8), // 1ms .. ~16s
+	}, []string{"api"})
+
 	restarts = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "minio_trace_restarts_total", Help: "Trace stream (re)connects"})
 
-	mu         sync.Mutex
-	seen       = map[string]struct{}{}
+	mu sync.Mutex
+	seenClients = map[string]struct{}{}
+	seenBuckets = map[string]struct{}{}
 	maxClients = 500
+	maxBuckets = 200
 )
 
 func env(k, d string) string {
@@ -40,6 +59,26 @@ func env(k, d string) string {
 	return d
 }
 
+func envInt(k string, d int) int {
+	if n, err := strconv.Atoi(os.Getenv(k)); err == nil && n > 0 {
+		return n
+	}
+	return d
+}
+
+func capped(set map[string]struct{}, limit int, v string) string {
+	mu.Lock()
+	defer mu.Unlock()
+	if _, ok := set[v]; ok {
+		return v
+	}
+	if len(set) < limit {
+		set[v] = struct{}{}
+		return v
+	}
+	return "other"
+}
+
 func clientLabel(c string) string {
 	if c == "" {
 		return "unknown"
@@ -47,21 +86,23 @@ func clientLabel(c string) string {
 	if h, _, err := net.SplitHostPort(c); err == nil {
 		c = h
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if _, ok := seen[c]; ok {
-		return c
+	return capped(seenClients, maxClients, c)
+}
+
+func bucketLabel(path string) string {
+	b := strings.TrimPrefix(path, "/")
+	if i := strings.IndexByte(b, '/'); i >= 0 {
+		b = b[:i]
 	}
-	if len(seen) < maxClients {
-		seen[c] = struct{}{}
-		return c
+	if b == "" {
+		return "-"
 	}
-	return "other"
+	return capped(seenBuckets, maxBuckets, b)
 }
 
 func runTrace(ctx context.Context) error {
 	adm, err := madmin.NewWithOptions(env("MINIO_ENDPOINT", "minio:9000"), &madmin.Options{
-		Creds:  credentials.NewStaticV4(os.Getenv("MINIO_USER"), os.Getenv("MINIO_SECRET"), ""),
+		Creds: credentials.NewStaticV4(os.Getenv("MINIO_USER"), os.Getenv("MINIO_SECRET"), ""),
 		Secure: env("MINIO_TLS", "false") == "true",
 	})
 	if err != nil {
@@ -82,24 +123,47 @@ func runTrace(ctx context.Context) error {
 		if t.HTTP == nil {
 			continue
 		}
+
 		api := strings.TrimPrefix(t.FuncName, "s3.")
 		if api == "" {
 			api = "unknown"
 		}
+
 		status := "0xx"
 		if sc := t.HTTP.RespInfo.StatusCode; sc >= 100 {
 			status = strconv.Itoa(sc/100) + "xx"
 		}
-		reqs.WithLabelValues(clientLabel(t.HTTP.ReqInfo.Client), api, status).Inc()
+
+		path := t.Path
+		if path == "" {
+			path = t.HTTP.ReqInfo.Path
+		}
+
+		client := clientLabel(t.HTTP.ReqInfo.Client)
+		bucket := bucketLabel(path)
+
+		reqs.WithLabelValues(client, api, status, bucket).Inc()
+
+		if n := t.HTTP.CallStats.InputBytes; n > 0 {
+			rxBytes.WithLabelValues(client, bucket).Add(float64(n))
+		}
+		if n := t.HTTP.CallStats.OutputBytes; n > 0 {
+			txBytes.WithLabelValues(client, bucket).Add(float64(n))
+		}
+
+		d := t.Duration
+		if d == 0 {
+			d = t.HTTP.CallStats.Latency
+		}
+		duration.WithLabelValues(api).Observe(d.Seconds())
 	}
 	return ctx.Err()
 }
 
 func main() {
-	if n, err := strconv.Atoi(os.Getenv("MAX_CLIENTS")); err == nil && n > 0 {
-		maxClients = n
-	}
-	prometheus.MustRegister(reqs, restarts)
+	maxClients = envInt("MAX_CLIENTS", maxClients)
+	maxBuckets = envInt("MAX_BUCKETS", maxBuckets)
+	prometheus.MustRegister(reqs, rxBytes, txBytes, duration, restarts)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
