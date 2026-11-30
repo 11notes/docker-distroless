@@ -16,6 +16,7 @@
 
   RUN set -ex; \
     cd /go/mc-admin-trace; \
+    go mod tidy; \
     eleven go build /mc-admin-trace main.go;
 
   RUN set -ex; \
