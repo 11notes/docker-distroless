@@ -4,7 +4,7 @@
   # GLOBAL
   ARG APP_UID=1000 \
       APP_GID=1000 \
-      APP_VERSION=22.17.1
+      APP_VERSION=0
   ARG BUILD_DIR=/node-v${APP_VERSION} \
       BUILD_BIN=/node-v${APP_VERSION}/out/Release/node \
       BUILD_TAR=node-v${APP_VERSION}.tar.gz
@@ -42,7 +42,12 @@
       python3 \
       upx \
       binutils \
-      py-setuptools;
+      py-setuptools \
+      cargo \
+      rust \
+      build-base \
+      ninja \
+      binutils-gold;
 
   RUN set -ex; \
     wget -q --show-progress --progress=bar:force ${BUILD_SRC}; \
