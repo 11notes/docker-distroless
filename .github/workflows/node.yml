@@ -3,9 +3,6 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 5 * * *"
-  push:
-    tags:
-      - 'node'
 jobs:
   node:
     runs-on: ubuntu-latest
