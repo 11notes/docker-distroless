@@ -19,6 +19,7 @@
 # ╚═════════════════════════════════════════════════════╝
   # :: CURL
   FROM alpine AS build
+  COPY ./src/curl /
   ARG APP_VERSION \
       APP_ROOT \
       BUILD_SRC \
@@ -50,7 +51,7 @@
       pv;
 
   RUN set -ex; \
-    gpg --keyserver hkp://keys.gnupg.net --recv-keys 27EDEAF22F3ABCEB50DB9A125CC908FDB71E12C2;
+    gpg --import /key.asc;
 
   RUN set -ex; \
     wget -q --show-progress --progress=bar:force ${BUILD_SRC}; \
