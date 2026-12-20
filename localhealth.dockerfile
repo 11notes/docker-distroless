@@ -28,6 +28,10 @@
     cd ${BUILD_ROOT}; \
     go mod edit -go=${APP_GO_VERSION}; \
     eleven go build ${BUILD_BIN} main.go; \
+    go version -m /usr/local/bin/localhealth | head -1 | grep -q "go${APP_GO_VERSION}" || { echo "::error::localhealth built with $(go version -m /usr/local/bin/localhealth | head -1)"; exit 1; }
+
+
+  RUN set -ex; \
     eleven distroless ${BUILD_BIN};
 
 
