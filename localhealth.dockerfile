@@ -16,6 +16,7 @@
   # :: CMD-SOCKET
   FROM 11notes/go:${APP_GO_VERSION} AS build
   ARG APP_VERSION \
+      APP_GO_VERSION \
       BUILD_SRC \
       BUILD_ROOT \
       BUILD_BIN
@@ -25,6 +26,7 @@
 
   RUN set -ex; \
     cd ${BUILD_ROOT}; \
+    go mod edit -go=${APP_GO_VERSION}; \
     eleven go build ${BUILD_BIN} main.go; \
     eleven distroless ${BUILD_BIN};
 
