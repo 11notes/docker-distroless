@@ -5,7 +5,7 @@
   ARG APP_UID=1000 \
       APP_GID=1000 \
       APP_OPENSSL_LTS_VERSION=0 \
-      APP_ZLIB_VERSION=0 \
+      APP_ZLIB_MAJOR_MINOR_VERSION=0 \
       DEP_CURL_VERSION=8.16.0 \
       BUILD_ROOT=/git
   ARG BUILD_BIN=${BUILD_ROOT}/git
@@ -26,7 +26,7 @@
       TARGETARCH \
       TARGETVARIANT \
       APP_OPENSSL_LTS_VERSION \
-      APP_ZLIB_VERSION \
+      APP_ZLIB_MAJOR_MINOR_VERSION \
       DEP_CURL_VERSION \
       BUILD_ROOT \
       BUILD_BIN
@@ -89,16 +89,16 @@
 
   # ZLIB
   RUN set -ex; \
-    eleven github asset madler/zlib v${APP_ZLIB_VERSION} zlib-${APP_ZLIB_VERSION}.tar.gz;
+    eleven github asset madler/zlib v${APP_ZLIB_MAJOR_MINOR_VERSION} zlib-${APP_ZLIB_MAJOR_MINOR_VERSION}.tar.gz;
 
   RUN set -ex; \
-    cd /zlib-${APP_ZLIB_VERSION}; \
+    cd /zlib-${APP_ZLIB_MAJOR_MINOR_VERSION}; \
     ./configure --static; \
     make -s -j $(nproc) 2>&1 > /dev/null; \
     make -s -j $(nproc) install 2>&1 > /dev/null;
 
   RUN set -ex; \
-    cp -af /zlib-${APP_ZLIB_VERSION}/libz.a /usr/lib;
+    cp -af /zlib-${APP_ZLIB_MAJOR_MINOR_VERSION}/libz.a /usr/lib;
 
   # CURL
   RUN set -ex; \
@@ -144,7 +144,7 @@
         NO_TCLTK=YesPlease \
         ICONV_OMITS_BOM=Yes \
         USE_LIBPCRE2=YesPlease \
-        ZLIB_PATH=/zlib-${APP_ZLIB_VERSION} \
+        ZLIB_PATH=/zlib-${APP_ZLIB_MAJOR_MINOR_VERSION} \
         OPENSSLDIR=/openssl-${APP_OPENSSL_LTS_VERSION} \
         CURLDIR=/curl-${DEP_CURL_VERSION} \
         CURL_LDFLAGS="-lcurl -lssl -lcrypto -lz" \
